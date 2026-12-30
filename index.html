@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fair Play Lab: рулетка</title>
+<meta name="claude:search" content="Учебная европейская рулетка на виртуальных очках в стиле аэропортовых указателей. Слева колесо и ставки, справа код этой же рулетки в виде терминала, внизу статистика и теория вероятностей.">
+<style>
+:root{--bg:#fff;--fg:#1b1b1b;--mut:#5c6370;--line:#c9d0da;--link:#001ba0;--teal:#008373;--term:#06222b;--tt:#d7f5f0;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101418;--fg:#f2f4f7;--mut:#a8b0bd;--line:#3a434f;--link:#8fb4ff;--teal:#2fc4b0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101418;--fg:#f2f4f7;--mut:#a8b0bd;--line:#3a434f;--link:#8fb4ff;--teal:#2fc4b0;color-scheme:dark}
+*{box-sizing:border-box;border-radius:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Frutiger,"Frutiger Linotype","Myriad Pro",Hind,"Segoe UI",sans-serif}
+header{background:#008373;color:#fff;padding:12px 16px;font-size:1.6rem;font-weight:700;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+main{max-width:1180px;margin:auto;padding:24px}
+html{scroll-behavior:smooth}#log{scroll-behavior:smooth}
+button{transition:background-color .25s,color .25s,opacity .25s,outline-color .25s,transform .15s}button:hover:enabled{transform:translateY(-2px)}button:active:enabled{transform:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:16px}
+.two>*{min-width:0}
+h2{font-size:1.3rem;margin:24px 0 8px;border-bottom:4px solid var(--teal);padding-bottom:4px;color:var(--link)}
+.two h2{margin-top:0}
+svg{width:100%;display:block}#wheel{max-width:380px;margin:auto}
+button{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);padding:6px 0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--link)}
+button[aria-pressed=true]{outline:3px solid var(--teal);outline-offset:-3px;font-weight:700}
+button:disabled{opacity:.5}
+.r{background:#b3261e;color:#fff}.k{background:#1b1b1b;color:#fff}.g{background:#0a7d3c;color:#fff}
+#nums{display:grid;grid-template-columns:repeat(12,1fr);gap:2px}#zero{width:100%;margin-bottom:2px}
+.row{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.row button{flex:1;padding:8px 6px;min-width:90px}
+.go{background:var(--link);color:var(--bg);font-weight:700}
+pre{margin:0;background:var(--term);color:var(--tt);font:13px/1.5 Consolas,Menlo,monospace;padding:12px;overflow:auto}
+#code{max-height:330px}#log{height:250px;border-top:2px solid #008373;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
+.scroll{overflow-x:auto}
+#board{display:flex;gap:2px;flex-wrap:wrap;min-height:34px}#board span{width:34px;text-align:center;padding:5px 0;font-weight:700}
+#totals{display:flex;gap:24px;flex-wrap:wrap}#totals b{display:block;font-size:1.7rem}
+</style></head><body>
+<header><span>➜ Рулетка, выход 0–36</span><span>Виртуальные очки</span></header>
+<main>
+<div class="two">
+<section><h2>Стол</h2>
+<svg id="wheel" viewBox="-110 -110 220 220" role="img" aria-label="Колесо рулетки"></svg>
+<p id="msg" aria-live="polite">Выберите ставку и крутите.</p>
+<button id="zero" class="g" data-b="n0">0</button><div id="nums"></div>
+<div class="row" id="out"></div>
+<div class="row"><button class="go" data-n="1">Крутить</button><button data-n="1000">+1 000</button><button data-n="100000">+100 000</button><button id="reset">Сброс</button></div>
+<label><input type="checkbox" id="bad"> Нечестный режим: лишний 1% на zero</label>
+</section>
+<section><h2>Терминал: код этой рулетки</h2><pre id="code"></pre><pre id="log">$ node roulette.js
+</pre></section>
+</div>
+<h2>Статистика</h2>
+<div id="totals"></div>
+<p>Табло последних чисел</p><div id="board"></div>
+<p>Частоты чисел 0–36, пунктир показывает ожидаемое значение</p>
+<svg id="freq" viewBox="0 0 600 150" role="img" aria-label="Гистограмма частот"></svg>
+<p id="chi"></p>
+<h2>Теория вероятностей</h2>
+<div class="scroll"><table id="theory"><tr><th>Ставка</th><th>Шанс</th><th>Выплата</th><th>Ожидание</th><th>Разброс σ</th></tr></table></div>
+<p>Ожидаемое значение ставки: E = p · выплата с возвратом − 1 = −1/37 ≈ −2,70%. Оно одинаково для всех ставок на этом столе, различается только разброс.</p>
+<p>Закон больших чисел: с ростом числа спинов RTP приближается к 36/37 ≈ 97,30%. Отклонение обычно убывает как 1/√n.</p>
+<p>Ошибка игрока: спины независимы. После десяти красных шанс красного по-прежнему 18/37.</p>
+<h2>Соответствие требованиям лицензии (UKGC)</h2>
+<p><b>Эта рулетка сертификацию не проходит.</b> Это учебный симулятор. Ниже самопроверка по части требований, а не аудит.</p>
+<div class="scroll"><table><tr><th>Требование</th><th>Что есть в коде</th><th>Статус</th></tr>
+<tr><td>Случайность исходов (RTS 7)</td><td>crypto.getRandomValues и отбраковка, без проверки лабораторией</td><td>Частично</td></tr>
+<tr><td>Исходы соответствуют вероятностям и выплатам (RTS 7)</td><td>37 равных чисел в честном режиме</td><td>Заложено, не подтверждено</td></tr>
+<tr><td>Тестирование одобренной лабораторией до релиза</td><td>Не проводилось</td><td>Нет</td></tr>
+<tr><td>Защита от вмешательства</td><td>Всё считается в браузере, игрок может изменить код. Нужен сервер и контроль изменений</td><td>Нет</td></tr>
+<tr><td>Не меньше 5 секунд на игру (RTS 14G)</td><td>Одиночный спин длится 5 секунд</td><td>Только одиночный спин</td></tr>
+<tr><td>Запрет автоигры (RTS 8)</td><td>Кнопки +1 000 и +100 000 нужны для лаборатории, в игре недопустимы</td><td>Нет</td></tr>
+<tr><td>Чистый результат и время сессии (RTS 2 и 13)</td><td>Показаны в статистике, в очках</td><td>Упрощённо</td></tr>
+<tr><td>Понятные правила и шансы (RTS 3)</td><td>Есть таблица вероятностей, полных правил нет</td><td>Частично</td></tr>
+<tr><td>История игр и прерванные ставки (RTS 10)</td><td>Не сохраняются</td><td>Нет</td></tr>
+<tr><td>Честная игра без скрытых перекосов</td><td>Есть учебный «нечестный режим», в продукте его быть не должно</td><td>Нет</td></tr>
+</table></div>
+</main>
+<script>
+const WHEEL=[0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+const RED=[1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
+const $=id=>document.getElementById(id),color=x=>x?RED.includes(x)?'r':'k':'g';
+const LIMIT=Math.floor(2**32/37)*37;
+function random32() {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return buf[0];
+}
+function spin(unfair) {
+  if (unfair && random32() < 2**32 * 0.01)
+    return { raw: null, rejected: 0, number: 0 };
+  let raw = random32(), rejected = 0;
+  while (raw >= LIMIT) {   // без modulo bias
+    raw = random32();
+    rejected++;
+  }
+  return { raw, rejected, number: raw % 37 };
+}
+const BETS={red:['Красное',18,2,x=>RED.includes(x)],black:['Чёрное',18,2,x=>x>0&&!RED.includes(x)],even:['Чёт',18,2,x=>x>0&&x%2==0],odd:['Нечет',18,2,x=>x%2==1],d1:['1–12',12,3,x=>x>0&&x<13],d2:['13–24',12,3,x=>x>12&&x<25],d3:['25–36',12,3,x=>x>24]};
+for(let i=0;i<37;i++)BETS['n'+i]=['Число '+i,1,36,x=>x===i];
+$('code').textContent=`const LIMIT = Math.floor(2**32 / 37) * 37;\n\n${random32}\n\n${spin}\n\n// выплата\nconst payout = win ? k : 0;  // число 36, дюжина 3, цвет 2`;
+for(let c=3;c>0;c--)for(let x=c;x<37;x+=3)$('nums').innerHTML+=`<button class="${color(x)}" data-b="n${x}">${x}</button>`;
+$('out').innerHTML=['d1','d2','d3','red','black','even','odd'].map(k=>`<button data-b="${k}" class="${k=='red'?'r':k=='black'?'k':''}">${BETS[k][0]}</button>`).join('');
+const pt=(r,a)=>`${r*Math.sin(a)},${-r*Math.cos(a)}`,S=2*Math.PI/37,FILL={r:'#b3261e',k:'#1b1b1b',g:'#0a7d3c'};
+$('wheel').innerHTML=`<circle r="108" fill="#008373"/><g id="rot">${WHEEL.map((x,i)=>`<path d="M${pt(100,(i-.5)*S)} A100 100 0 0 1 ${pt(100,(i+.5)*S)} L${pt(62,(i+.5)*S)} A62 62 0 0 0 ${pt(62,(i-.5)*S)}Z" fill="${FILL[color(x)]}" stroke="#fff" stroke-width=".5"/><text transform="rotate(${i*360/37}) translate(0 -88)" text-anchor="middle" font-size="8" fill="#fff">${x}</text>`).join('')}<circle r="62" fill="#06222b"/><path d="M-40 0H40M0-40V40" stroke="#c9d0da" stroke-width="3"/></g><circle id="ball" r="4.5" cy="-72" fill="#fff" stroke="#555"/><text id="big" y="10" text-anchor="middle" font-size="30" font-weight="700" fill="#fff"></text>`;
+let bet='red',n,net,back,freq,last,rotation=0,busy=false;
+const fmt=v=>v.toLocaleString('ru'),pc=v=>(v*100).toFixed(2).replace('.',',')+'%';
+function log(s){const l=$('log');l.textContent=(l.textContent+s+'\n').split('\n').slice(-60).join('\n');l.scrollTop=l.scrollHeight}
+function play(){const r=spin($('bad').checked),pay=BETS[bet][3](r.number)?BETS[bet][2]:0;n++;back+=pay;net+=pay-1;freq[r.number]++;last=[r.number,...last].slice(0,16);return{...r,pay}}
+const started=Date.now(),clock=()=>{const s=Math.floor((Date.now()-started)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+setInterval(()=>{const t=$('time');if(t)t.textContent=clock()},1000);
+function stats(){
+  $('totals').innerHTML=[['Спинов',fmt(n)],['Итог, очков',fmt(net)],['RTP',n?pc(back/n):'–'],['Красных',fmt(RED.reduce((s,x)=>s+freq[x],0))],['Zero',fmt(freq[0])],['Время сессии','<span id="time">'+clock()+'</span>']].map(a=>`<div>${a[0]}<b>${a[1]}</b></div>`).join('');
+  $('board').innerHTML=last.map(x=>`<span class="${color(x)}">${x}</span>`).join('');
+  const max=Math.max(1,...freq),e=n/37;
+  $('freq').innerHTML=freq.map((f,i)=>`<rect x="${i*16.2}" y="${132-f/max*128}" width="13" height="${f/max*128}" fill="var(--teal)"><title>${i}: ${f}</title></rect><text x="${i*16.2+6}" y="147" font-size="9" text-anchor="middle" fill="var(--fg)">${i}</text>`).join('')+(n?`<path d="M0 ${132-e/max*128}H600" stroke="var(--fg)" stroke-dasharray="4"/>`:'');
+  const chi=freq.reduce((s,f)=>s+(f-e)**2/(e||1),0);
+  $('chi').textContent=e<5?'Тест хи-квадрат: нужно минимум 185 спинов.':`χ² = ${chi.toFixed(1)}, порог 58,6 (36 степеней свободы, α = 0,01). ${chi>58.6?'Подозрение на перекос.':'Перекос не обнаружен, что ещё не доказывает честность.'}`}
+function lock(v){busy=v;document.querySelectorAll('[data-n],[data-b],#reset,#bad').forEach(b=>b.disabled=v)}
+function reset(){n=net=back=0;freq=Array(37).fill(0);last=[];stats()}
+function select(k){bet=k;document.querySelectorAll('[data-b]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b===k));$('msg').textContent='Ставка: '+BETS[k][0]+', 1 очко.'}
+function animate(){
+  lock(true);const r=play(),idx=WHEEL.indexOf(r.number),start=rotation,end=start+1080+Math.random()*360;
+  $('big').textContent='';
+  log(`> spin()\n  raw = ${r.raw===null?'нечестная ветка':r.raw}, отброшено: ${r.rejected}${r.raw===null?'':`\n  ${r.raw} % 37 = ${r.number}`}`);
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches,T=5000,t0=performance.now();
+  (function frame(t){
+    const p=Math.min(1,Math.max(0,(t-t0)/T)),e=still?1:1-(1-p)**4,q=still?1:Math.max(0,(p-.6)/.4);
+    rotation=start+(end-start)*e;
+    const a=(end+idx*360/37+(1-e)*2160)*Math.PI/180,rad=104-32*q*q*(3-2*q);
+    $('rot').setAttribute('transform',`rotate(${rotation})`);
+    $('ball').setAttribute('cx',rad*Math.sin(a));$('ball').setAttribute('cy',-rad*Math.cos(a));
+    if(p<1)return requestAnimationFrame(frame);
+    $('big').textContent=r.number;log(`  ${BETS[bet][0]}: выплата ${r.pay}`);
+    $('msg').textContent=`Выпало ${r.number}. ${r.pay?'Выигрыш +'+(r.pay-1):'Проигрыш −1'}.`;stats();lock(false)
+  })(t0)}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||busy)return;
+  if(b.dataset.b)select(b.dataset.b);
+  else if(b.id==='reset'){reset();$('log').textContent='$ node roulette.js\n';$('big').textContent=''}
+  else if(b.dataset.n==='1')animate();
+  else{const m=+b.dataset.n,n0=net;for(let i=0;i<m;i++)play();log(`> ${m} × spin(), ставка «${BETS[bet][0]}»\n  изменение: ${net-n0} очков`);stats()}});
+$('bad').onchange=()=>{reset();log('# режим изменён, статистика сброшена')};
+select('red');reset();
+[['Число',1,36],['Дюжина',12,3],['Цвет, чёт или нечет',18,2]].forEach(([name,k,m])=>{const p=k/37;$('theory').insertAdjacentHTML('beforeend',`<tr><td>${name}</td><td>${k}/37 = ${pc(p)}</td><td>${m-1}:1</td><td>−2,70%</td><td>${(m*Math.sqrt(p*(1-p))).toFixed(2)}</td></tr>`)});
+</script></body></html>
